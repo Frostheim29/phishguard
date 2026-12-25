@@ -1,4 +1,3 @@
-
 # Python
 __pycache__/
 *.py[cod]
@@ -7,12 +6,15 @@ __pycache__/
 backend/.pytest_cache/
 backend/.pytest-run/
 
+# IDE
+.vscode/
+
 # Local databases
 *.db
 *.sqlite
 *.sqlite3
 
-# Secrets
+# Environment Variables and Secrets
 .env
 .env.*
 !.env.example
@@ -24,8 +26,15 @@ frontend/dist/
 # Logs
 *.log
 
-
-# Local scan history and datasets
+# Local Scan History and Datasets
 check_history.csv
 malicious_phish.csv
 phishing.csv
+
+# Python Environment Files
+venv/
+backend/venv/
+
+# Local Editor and Operating System Files
+.DS_Store
+Thumbs.db

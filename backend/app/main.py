@@ -4,6 +4,9 @@
 from __future__ import annotations
 
 import logging
+from dotenv import load_dotenv
+
+load_dotenv()
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError

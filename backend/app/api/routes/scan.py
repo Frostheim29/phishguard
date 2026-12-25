@@ -1,13 +1,14 @@
-"""Single-URL scan endpoint backed exclusively by risk_engine."""
+
+"""Public URL scanning with optional personal-history saving."""
 
 from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 
-from app.core import config
-from app.services.history_service import save_scan
+from app.core.auth import get_optional_current_user
+from app.core.limits import limiter
 from app.schemas.scan import (
     BatchScanItem,
     BatchScanRequest,
@@ -16,16 +17,13 @@ from app.schemas.scan import (
     ScanRequest,
     ScanResponse,
 )
+from app.services.history_service import save_scan
 from risk_engine import analyze_url_risk
-
-from fastapi import Request
-from app.core.limits import limiter
 
 router = APIRouter(prefix="/api", tags=["scan"])
 
 
 def make_scan_response(result: dict) -> ScanResponse:
-    """Map the risk-engine result to the stable public API contract."""
     model_score = result.get("model_score")
     return ScanResponse(
         url=str(result.get("url", "")),
@@ -34,49 +32,76 @@ def make_scan_response(result: dict) -> ScanResponse:
         verdict=str(result.get("verdict", "Suspicious")),
         model_score=model_score,
         heuristic_score=result.get("heuristic_score"),
-        analysis_mode="ml_and_heuristic" if model_score is not None else "heuristic_only",
+        analysis_mode=(
+            "ml_and_heuristic" if model_score is not None else "heuristic_only"
+        ),
         signals=list(result.get("signals", [])),
         positive_signals=list(result.get("positive_signals", [])),
         negative_signals=list(result.get("negative_signals", [])),
-        strong_malicious_signals=list(result.get("strong_malicious_signals", [])),
+        strong_malicious_signals=list(
+            result.get("strong_malicious_signals", [])
+        ),
         analysis=dict(result.get("analysis", {})),
         scanned_at=datetime.now(timezone.utc),
     )
 
 
+def save_if_authenticated(response: ScanResponse, user: dict | None) -> None:
+    if user is not None:
+        save_scan(
+            response.model_dump(mode="json"),
+            user_id=user["sub"],
+        )
+
+
 @router.post("/scan", response_model=ScanResponse)
 @limiter.limit("20/minute")
-def scan_url(request: Request, payload: ScanRequest) -> ScanResponse:
-    """Assess one URL and save the result to scan history."""
+def scan_url(
+    request: Request,
+    payload: ScanRequest,
+    current_user: dict | None = Depends(get_optional_current_user),
+) -> ScanResponse:
     try:
-        result = analyze_url_risk(payload.url)
-        response = make_scan_response(result)
-
-        # Save the completed scan to SQLite.
-        save_scan(response.model_dump(mode="json"))
-
-        return response
-    except Exception:
-        # Do not expose implementation details or stack traces to API clients.
+        response = make_scan_response(analyze_url_risk(payload.url))
+    except Exception as exc:
         raise HTTPException(
             status_code=500,
             detail="URL assessment could not be completed.",
-        )
+        ) from exc
+
+    if current_user is not None:
+        try:
+            save_if_authenticated(response, current_user)
+        except Exception as exc:
+            raise HTTPException(
+                status_code=500,
+                detail="The scan completed, but its history could not be saved.",
+            ) from exc
+
+    return response
 
 
 @router.post("/scan/batch", response_model=BatchScanResponse)
 @limiter.limit("5/minute")
-def scan_urls_batch(request: Request, payload: BatchScanRequest,) -> BatchScanResponse:
-    """Assess up to 100 URLs, allowing one failure without stopping the batch."""
+
+def scan_urls_batch(
+    request: Request,
+    payload: BatchScanRequest,
+    current_user: dict | None = Depends(get_optional_current_user),
+) -> BatchScanResponse:
     items: list[BatchScanItem] = []
 
     for url in payload.urls:
         try:
             response = make_scan_response(analyze_url_risk(url))
-            save_scan(response.model_dump(mode="json"))
-            items.append(BatchScanItem(url=url, success=True, result=response))
+
+            if current_user is not None:
+                save_if_authenticated(response, current_user)
+
+            items.append(
+                BatchScanItem(url=url, success=True, result=response)
+            )
         except Exception:
-            # Keep individual failures opaque and avoid returning partial or invented scores.
             items.append(
                 BatchScanItem(
                     url=url,
@@ -86,6 +111,7 @@ def scan_urls_batch(request: Request, payload: BatchScanRequest,) -> BatchScanRe
             )
 
     successful = sum(item.success for item in items)
+
     return BatchScanResponse(
         items=items,
         summary=BatchScanSummary(

@@ -1,137 +1,91 @@
+
+"""Supabase-backed scan history scoped to authenticated users."""
+
 from __future__ import annotations
 
-import json
-import sqlite3
-from pathlib import Path
+import os
+from functools import lru_cache
 from typing import Any
 
-
-PROJECT_DIR = Path(__file__).resolve().parents[3]
-DB_PATH = PROJECT_DIR / "phishguard.db"
+from supabase import Client, create_client
 
 
-def get_connection() -> sqlite3.Connection:
-    connection = sqlite3.connect(DB_PATH)
-    connection.row_factory = sqlite3.Row
-    return connection
+@lru_cache(maxsize=1)
+def get_supabase_client() -> Client:
+    url = os.getenv("SUPABASE_URL", "").strip()
+    key = os.getenv("SUPABASE_SECRET_KEY", "").strip()
+
+    if not url or not key:
+        raise RuntimeError("Supabase backend configuration is missing.")
+
+    return create_client(url, key)
 
 
 def init_database() -> None:
-    connection = get_connection()
+    """Kept for compatibility with main.py; Supabase manages the schema."""
+    return None
 
-    try:
-        connection.execute(
-            """
-            CREATE TABLE IF NOT EXISTS scan_history (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                url TEXT NOT NULL,
-                risk_score INTEGER NOT NULL,
-                risk_level TEXT NOT NULL,
-                verdict TEXT NOT NULL,
-                model_score REAL,
-                heuristic_score INTEGER NOT NULL,
-                analysis_mode TEXT NOT NULL,
-                signals TEXT NOT NULL,
-                positive_signals TEXT NOT NULL,
-                negative_signals TEXT NOT NULL,
-                strong_malicious_signals TEXT NOT NULL,
-                analysis TEXT NOT NULL,
-                scanned_at TEXT NOT NULL
-            )
-            """
+
+def save_scan(result: dict[str, Any], user_id: str) -> int:
+    """Save a scan under the verified owner's Supabase user ID."""
+    record = {
+        "user_id": user_id,
+        "url": result["url"],
+        "risk_score": result["risk_score"],
+        "risk_level": result["risk_level"],
+        "verdict": result["verdict"],
+        "model_score": result.get("model_score"),
+        "heuristic_score": result.get("heuristic_score"),
+        "analysis_mode": result["analysis_mode"],
+        "signals": result.get("signals", []),
+        "positive_signals": result.get("positive_signals", []),
+        "negative_signals": result.get("negative_signals", []),
+        "strong_malicious_signals": result.get("strong_malicious_signals", []),
+        "analysis": result.get("analysis", {}),
+        "scanned_at": result["scanned_at"],
+    }
+
+    response = (
+        get_supabase_client()
+        .table("scan_history")
+        .insert(record)
+        .execute()
+    )
+
+    if not response.data:
+        raise RuntimeError("Scan history could not be saved.")
+
+    return int(response.data[0]["id"])
+
+
+def get_history(user_id: str, limit: int = 50) -> list[dict[str, Any]]:
+    """Return only records belonging to the supplied verified user."""
+    response = (
+        get_supabase_client()
+        .table("scan_history")
+        .select(
+            "id,url,risk_score,risk_level,verdict,model_score,"
+            "heuristic_score,analysis_mode,scanned_at",
+            count="exact",
         )
+        .eq("user_id", user_id)
+        .order("scanned_at", desc=True)
+        .limit(limit)
+        .execute()
+    )
 
-        connection.commit()
-
-    finally:
-        connection.close()
-
-
-def save_scan(result: dict[str, Any]) -> int:
-    connection = get_connection()
-
-    try:
-        cursor = connection.execute(
-            """
-            INSERT INTO scan_history (
-                url,
-                risk_score,
-                risk_level,
-                verdict,
-                model_score,
-                heuristic_score,
-                analysis_mode,
-                signals,
-                positive_signals,
-                negative_signals,
-                strong_malicious_signals,
-                analysis,
-                scanned_at
-            )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                result["url"],
-                result["risk_score"],
-                result["risk_level"],
-                result["verdict"],
-                result.get("model_score"),
-                result["heuristic_score"],
-                result["analysis_mode"],
-                json.dumps(result.get("signals", [])),
-                json.dumps(result.get("positive_signals", [])),
-                json.dumps(result.get("negative_signals", [])),
-                json.dumps(result.get("strong_malicious_signals", [])),
-                json.dumps(result.get("analysis", {})),
-                result["scanned_at"],
-            ),
-        )
-
-        connection.commit()
-        return int(cursor.lastrowid)
-
-    finally:
-        connection.close()
+    return [dict(row) for row in (response.data or [])]
 
 
-def get_history(limit: int = 50) -> list[dict[str, Any]]:
-    connection = get_connection()
+def get_history_count(user_id: str) -> int:
+    """Count only records belonging to the supplied verified user."""
+    response = (
+        get_supabase_client()
+        .table("scan_history")
+        .select("id", count="exact")
+        .eq("user_id", user_id)
+        .limit(1)
+        .execute()
+    )
 
-    try:
-        rows = connection.execute(
-            """
-            SELECT
-                id,
-                url,
-                risk_score,
-                risk_level,
-                verdict,
-                model_score,
-                heuristic_score,
-                analysis_mode,
-                scanned_at
-            FROM scan_history
-            ORDER BY id DESC
-            LIMIT ?
-            """,
-            (limit,),
-        ).fetchall()
-
-        return [dict(row) for row in rows]
-
-    finally:
-        connection.close()
-
-
-def get_history_count() -> int:
-    connection = get_connection()
-
-    try:
-        row = connection.execute(
-            "SELECT COUNT(*) AS count FROM scan_history"
-        ).fetchone()
-
-        return int(row["count"])
-
-    finally:
-        connection.close()
+    return int(response.count or 0)

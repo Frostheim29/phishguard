@@ -1,3 +1,5 @@
+import { supabase } from './supabase'
+import { AuthPanel } from './AuthPanel'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Activity, AlertTriangle, BarChart3, CheckCircle2, ChevronRight, Clock3, FileSpreadsheet, Gauge, History, LayoutDashboard, Link2, LoaderCircle, Menu, RefreshCw, Search, ShieldAlert, ShieldCheck } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
@@ -17,15 +19,173 @@ const stats = (items: HistoryItem[]) => ({ safe: items.filter(safe).length, flag
 export default function App() {
   const [page, setPage] = useState<Page>('dashboard'), [open, setOpen] = useState(false)
   const [items, setItems] = useState<HistoryItem[]>([]), [total, setTotal] = useState(0), [loading, setLoading] = useState(true), [error, setError] = useState<string | null>(null), [result, setResult] = useState<ScanResponse | null>(null)
-  const refresh = async () => { setLoading(true); setError(null); try { const r = await getHistory(); setItems(r.items); setTotal(r.total) } catch (e) { setError(e instanceof ApiError ? e.message : 'Could not load scan history.') } finally { setLoading(false) } }
-  useEffect(() => { void refresh() }, [])
-  const change = (p: Page) => { setPage(p); setOpen(false) }
-  return <div className="app-shell"><aside className={`sidebar ${open ? 'open' : ''}`}><div className="brand"><i><ShieldCheck size={20} /></i>Phish<span>Guard</span></div><label>WORKSPACE</label><nav>{nav.map(n => <button className={page === n.id ? 'active' : ''} key={n.id} onClick={() => change(n.id)}><n.icon size={18} />{n.label}</button>)}</nav><div className="engine"><b /> Detection engine <span>Online</span></div></aside>{open && <button className="scrim" onClick={() => setOpen(false)} aria-label="Close menu" />}<main><header><button className="menu" onClick={() => setOpen(true)}><Menu /></button><div><small>SECURITY INTELLIGENCE</small><h1>{nav.find(n => n.id === page)?.label}</h1></div><button className="refresh" onClick={() => void refresh()} disabled={loading}><RefreshCw size={16} className={loading ? 'spin' : ''} /> Refresh data</button></header><div className="content">{page === 'dashboard' && <Dashboard items={items} total={total} loading={loading} error={error} go={() => change('scanner')} history={() => change('history')} />}{page === 'scanner' && <Scanner result={result} done={r => { setResult(r); void refresh() }} />}{page === 'batch' && <BatchScanner done={() => void refresh()} />}{page === 'history' && <HistoryPage items={items} total={total} loading={loading} error={error} refresh={refresh} />}{page === 'analytics' && <Analytics items={items} loading={loading} error={error} />}</div></main></div>
+  const [user, setUser] = useState<{ id: string; email?: string } | null>(null)
+  const [passwordRecovery, setPasswordRecovery] = useState(false)
+  useEffect(() => {
+  let active = true
+
+  supabase.auth.getSession().then(({ data }) => {
+    if (active) {
+      setUser(data.session?.user ?? null)
+    }
+  })
+
+  const {
+  data: { subscription },
+} = supabase.auth.onAuthStateChange((event, session) => {
+  if (event === 'PASSWORD_RECOVERY') {
+    setPasswordRecovery(true)
+  }
+
+  if (event === 'SIGNED_OUT') {
+    setPasswordRecovery(false)
+  }
+
+  setUser(session?.user ?? null)
+})
+
+  return () => {
+    active = false
+    subscription.unsubscribe()
+  }
+}, [])
+
+  const refresh = async () => {
+  if (!user) {
+    setItems([])
+    setTotal(0)
+    setError(null)
+    setLoading(false)
+    return
+  }
+
+  setLoading(true)
+  setError(null)
+
+  try {
+    const r = await getHistory()
+    setItems(r.items)
+    setTotal(r.total)
+  } catch (e) {
+    setError(
+      e instanceof ApiError
+        ? e.message
+        : 'Could not load scan history.',
+    )
+  } finally {
+    setLoading(false)
+  }
 }
+  const change = (p: Page) => { setPage(p); setOpen(false) }
+  useEffect(() => {
+  void refresh()
+}, [user?.id])
+  return <div className="app-shell"><aside className={`sidebar ${open ? 'open' : ''}`}><div className="brand"><i><ShieldCheck size={20} /></i>Phish<span>Guard</span></div><label>WORKSPACE</label><nav>{nav.map(n => <button className={page === n.id ? 'active' : ''} key={n.id} onClick={() => change(n.id)}><n.icon size={18} />{n.label}</button>)}</nav><div className="engine"><b /> Detection engine <span>Online</span></div></aside>{open && <button className="scrim" onClick={() => setOpen(false)} aria-label="Close menu" />}<main><header>
+  <button className="menu" onClick={() => setOpen(true)}>
+    <Menu />
+  </button>
+
+  <div>
+    <small>SECURITY INTELLIGENCE</small>
+    <h1>{nav.find(n => n.id === page)?.label}</h1>
+  </div>
+
+  <button
+    className="refresh"
+    onClick={() => void refresh()}
+    disabled={loading}
+  >
+    <RefreshCw size={16} className={loading ? 'spin' : ''} />
+    Refresh data
+  </button>
+
+  <button
+    className="secondary"
+    onClick={() => {
+      if (user) {
+        void supabase.auth.signOut()
+      } else {
+        change('dashboard')
+      }
+    }}
+  >
+    {user ? 'Sign out' : 'Sign in'}
+  </button>
+</header>
+
+<div className="content">
+  {passwordRecovery ? (
+    <AuthPanel
+      recoveryMode
+      onRecoveryComplete={() => setPasswordRecovery(false)}
+    />
+  ) : (
+    <>
+      {page === 'dashboard' && (
+        user ? (
+          <Dashboard
+            items={items}
+            total={total}
+            loading={loading}
+            error={error}
+            go={() => change('scanner')}
+            history={() => change('history')}
+          />
+        ) : (
+          <AuthPanel />
+        )
+      )}
+
+      {page === 'scanner' && (
+        <Scanner
+          result={result}
+          done={r => {
+            setResult(r)
+            void refresh()
+          }}
+        />
+      )}
+
+      {page === 'batch' && (
+        <BatchScanner done={() => void refresh()} />
+      )}
+
+      {page === 'history' && (
+        user ? (
+          <HistoryPage
+            items={items}
+            total={total}
+            loading={loading}
+            error={error}
+            refresh={refresh}
+          />
+        ) : (
+          <AuthPanel />
+        )
+      )}
+
+      {page === 'analytics' && (
+        user ? (
+          <Analytics
+            items={items}
+            loading={loading}
+            error={error}
+          />
+        ) : (
+          <AuthPanel />
+        )
+      )}
+    </>
+  )}
+</div>
+</main>
+</div>
+}
+
 
 function Dashboard({ items, total, loading, error, go, history }: { items: HistoryItem[]; total: number; loading: boolean; error: string | null; go: () => void; history: () => void }) { const s = stats(items); return <><section className="welcome"><div><h2>Stay ahead of suspicious links.</h2><p>Analyze any URL against our phishing detection engine.</p></div><button className="primary" onClick={go}><Search size={17} />Scan a URL <ChevronRight size={16} /></button></section>{error && <Error message={error} />}<section className="stats"><Stat icon={<Activity />} label="Retrieved scans" value={loading ? '—' : items.length} note={total > items.length ? `${total} stored in history` : 'Latest available scans'} tone="teal" /><Stat icon={<CheckCircle2 />} label="Safe assessments" value={loading ? '—' : s.safe} note="Within retrieved results" tone="safe" /><Stat icon={<ShieldAlert />} label="Flagged results" value={loading ? '—' : s.flagged} note="Suspicious or phishing" tone="warning" /><Stat icon={<AlertTriangle />} label="High-risk scans" value={loading ? '—' : s.high} note="High or critical level" tone="danger" /></section><section className="charts"><Card title="Risk distribution" sub="Across the latest retrieved scans"><RiskChart items={items} loading={loading} /></Card><Card title="Assessment overview" sub="Safe compared with flagged results"><VerdictChart items={items} loading={loading} /></Card></section><section className="card recent"><div className="card-head"><div><h3>Recent scan activity</h3><p>Most recently recorded URL assessments</p></div><button className="text" onClick={history}>View all <ChevronRight size={15} /></button></div><Table items={items.slice(0, 6)} loading={loading} compact /></section></> }
 function Scanner({ result, done }: { result: ScanResponse | null; done: (r: ScanResponse) => void }) { const [url, setUrl] = useState(''), [loading, setLoading] = useState(false), [error, setError] = useState<string | null>(null); const submit = async (e: React.FormEvent) => { e.preventDefault(); setError(null); let u = url.trim(); if (!u) return setError('Enter a URL to scan.'); if (!/^https?:\/\//i.test(u)) u = `https://${u}`; try { new URL(u) } catch { return setError('Enter a valid URL, such as https://example.com.') }; setLoading(true); try { const r = await scanUrl(u); setUrl(r.url); done(r) } catch (x) { setError(x instanceof ApiError ? x.message : 'The scan could not be completed.') } finally { setLoading(false) } }; return <><section className="scan-title"><i><Link2 size={25} /></i><div><h2>Investigate a URL</h2><p>Get a risk assessment using machine learning and URL heuristics.</p></div></section><form className="scan-form" onSubmit={submit}><label htmlFor="url">Website address</label><div className={`input ${error ? 'bad' : ''}`}><Link2 size={19} /><input id="url" value={url} onChange={e => setUrl(e.target.value)} placeholder="https://example.com" autoComplete="url" /><button className="primary" disabled={loading}>{loading ? <><LoaderCircle className="spin" size={17} />Analyzing</> : <><Search size={17} />Scan URL</>}</button></div>{error && <p className="field-error"><AlertTriangle size={14} />{error}</p>}<p className="disclaimer">A low-risk verdict is an assessment, not a guarantee that a website is safe. Avoid entering sensitive information on unfamiliar sites.</p></form>{result ? <Result result={result} /> : <div className="empty"><Gauge size={31} /><h3>Ready when you are</h3><p>Paste a link above to inspect its risk signals and verdict.</p></div>}</> }
-function Result({ result }: { result: ScanResponse }) { const tone = meta(result.risk_level), details = Object.entries(result.analysis).filter(([, v]) => v != null && typeof v !== 'object').slice(0, 8); return <section className="result"><div className="result-top"><div><small>SCAN COMPLETE · {date(result.scanned_at)}</small><h2>{result.verdict}</h2><p>{result.url}</p></div><div className={`score ${tone}`}><b>{Math.round(result.risk_score)}</b><span>/ 100</span><em>risk score</em></div></div><div className="metrics"><Metric label="Risk level" value={result.risk_level} tone={tone} /><Metric label="Analysis mode" value={result.analysis_mode === 'ml_and_heuristic' ? 'ML + heuristic' : 'Heuristic only'} /><Metric label="Model score" value={result.model_score == null ? 'Unavailable' : `${Math.round(result.model_score * 100)}%`} /><Metric label="Heuristic score" value={result.heuristic_score == null ? 'Unavailable' : String(result.heuristic_score)} /></div><div className="signals"><Signal title="Positive indicators" values={result.positive_signals} tone="safe" /><Signal title="Caution indicators" values={result.negative_signals} tone="warning" /><Signal title="Strong malicious signals" values={result.strong_malicious_signals} tone="danger" /></div>{details.length > 0 && <div className="details"><h3>Analysis details</h3>{details.map(([k, v]) => <span key={k}><b>{k.replace(/_/g, ' ')}</b>{String(v)}</span>)}</div>}</section> }
+function Result({ result }: { result: ScanResponse }) { const tone = meta(result.risk_level), details = Object.entries(result.analysis).filter(([, v]) => v != null && typeof v !== 'object').slice(0, 8); return <section className="result"><div className="result-top"><div><small>SCAN COMPLETE · {date(result.scanned_at)}</small><h2>{result.verdict}</h2><p>{result.url}</p></div><div className={`score ${tone}`}><b>{Math.round(result.risk_score)}</b><span>/ 100</span><em>risk score</em></div></div><div className="metrics"><Metric label="Risk level" value={result.risk_level} tone={tone} /><Metric label="Analysis mode" value={result.analysis_mode === 'ml_and_heuristic' ? 'ML + heuristic' : 'Heuristic only'} /><Metric label="Model score" value={result.model_score == null ? 'Unavailable' : `${Math.round(result.model_score)}%`} /><Metric label="Heuristic score" value={result.heuristic_score == null ? 'Unavailable' : String(result.heuristic_score)} /></div><div className="signals"><Signal title="Positive indicators" values={result.positive_signals} tone="safe" /><Signal title="Caution indicators" values={result.negative_signals} tone="warning" /><Signal title="Strong malicious signals" values={result.strong_malicious_signals} tone="danger" /></div>{details.length > 0 && <div className="details"><h3>Analysis details</h3>{details.map(([k, v]) => <span key={k}><b>{k.replace(/_/g, ' ')}</b>{String(v)}</span>)}</div>}</section> }
 function HistoryPage({ items, total, loading, error, refresh }: { items: HistoryItem[]; total: number; loading: boolean; error: string | null; refresh: () => Promise<void> }) { const [q, setQ] = useState(''), [v, setV] = useState('all'), [r, setR] = useState('all'); const filtered = items.filter(i => i.url.toLowerCase().includes(q.toLowerCase()) && (v === 'all' || (v === 'safe' ? safe(i) : !safe(i))) && (r === 'all' || i.risk_level.toLowerCase() === r)); return <><section className="section"><div><h2>Scan history</h2><p>Showing up to 50 most recent results from the detection engine.</p></div><button className="secondary" onClick={() => void refresh()}><RefreshCw size={16} />Refresh</button></section><div className="filters"><div><Search size={16} /><input value={q} onChange={e => setQ(e.target.value)} placeholder="Search URL…" /></div><select value={v} onChange={e => setV(e.target.value)}><option value="all">All verdicts</option><option value="safe">Safe</option><option value="flagged">Flagged</option></select><select value={r} onChange={e => setR(e.target.value)}><option value="all">All risk levels</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="critical">Critical</option></select></div>{error ? <Error message={error} /> : <section className="card history"><p>{loading ? 'Loading results…' : `${filtered.length} of ${items.length} retrieved results${total > items.length ? ` · ${total} total stored` : ''}`}</p><Table items={filtered} loading={loading} /></section>}</> }
 function Analytics({ items, loading, error }: { items: HistoryItem[]; loading: boolean; error: string | null }) { const s = stats(items); return <><section className="section"><div><h2>Scan analytics</h2><p>Insights based on the latest 50 retrieved scans, not all-time activity.</p></div></section>{error ? <Error message={error} /> : <><section className="stats"><Stat icon={<Activity />} label="Retrieved results" value={loading ? '—' : items.length} note="Latest 50 maximum" tone="teal" /><Stat icon={<CheckCircle2 />} label="Safe rate" value={loading || !items.length ? '—' : `${Math.round(s.safe / items.length * 100)}%`} note="Among retrieved results" tone="safe" /><Stat icon={<AlertTriangle />} label="Flagged rate" value={loading || !items.length ? '—' : `${Math.round(s.flagged / items.length * 100)}%`} note="Among retrieved results" tone="warning" /><Stat icon={<Gauge />} label="Average risk score" value={loading || !items.length ? '—' : Math.round(s.avg)} note="Latest retrieved scans" tone="danger" /></section><section className="charts"><Card title="Risk-level distribution" sub="Latest retrieved results"><RiskChart items={items} loading={loading} /></Card><Card title="Safe vs. flagged" sub="Latest retrieved results"><VerdictChart items={items} loading={loading} /></Card></section></>}</> }
 function Card({ title, sub, children }: { title: string; sub: string; children: ReactNode }) { return <div className="card chart"><div className="card-head"><div><h3>{title}</h3><p>{sub}</p></div></div>{children}</div> }; function Stat({ icon, label, value, note, tone }: { icon: ReactNode; label: string; value: string | number; note: string; tone: string }) { return <article className="stat"><i className={tone}>{icon}</i><p>{label}</p><b>{value}</b><span>{note}</span></article> }
