@@ -33,7 +33,9 @@ def make_scan_response(result: dict) -> ScanResponse:
         model_score=model_score,
         heuristic_score=result.get("heuristic_score"),
         analysis_mode=(
-            "ml_and_heuristic" if model_score is not None else "heuristic_only"
+            "unverifiable"
+            if result.get("verdict") == "Unverifiable"
+            else "ml_and_heuristic" if model_score is not None else "heuristic_only"
         ),
         signals=list(result.get("signals", [])),
         positive_signals=list(result.get("positive_signals", [])),

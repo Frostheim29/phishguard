@@ -27,7 +27,7 @@ class ScanResponse(BaseModel):
     verdict: str
     model_score: float | None
     heuristic_score: int | float | None
-    analysis_mode: Literal["ml_and_heuristic", "heuristic_only"]
+    analysis_mode: Literal["ml_and_heuristic", "heuristic_only", "unverifiable"]
     signals: list[str]
     positive_signals: list[str]
     negative_signals: list[str]

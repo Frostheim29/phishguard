@@ -76,3 +76,9 @@
 .auth-message {
   overflow-wrap: anywhere;
 }
+
+.stat>i.unverifiable{background:#332852;color:#c4b5fd}
+td em.unverifiable{background:#32284f;color:#c4b5fd}
+.score.unverifiable{border-color:#a78bfa}
+.metrics b.unverifiable{color:#c4b5fd}
+.unverifiable-badge{display:inline-block;background:#32284f;color:#c4b5fd;border:1px solid #6652a5;border-radius:999px;padding:6px 11px;font-size:16px!important}

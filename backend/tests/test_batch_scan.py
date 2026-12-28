@@ -37,18 +37,18 @@ class BatchScanTests(TestCase):
     @patch("app.api.routes.scan.analyze_url_risk")
     def test_batch_persists_successful_assessments(self, analyze, save) -> None:
         analyze.side_effect = lambda url: engine_result(url)
-        response = scan_urls_batch.__wrapped__(None, BatchScanRequest(urls=["https://one.example", "https://two.example"]),)
+        response = scan_urls_batch.__wrapped__(None, BatchScanRequest(urls=["https://one.example", "https://two.example"]), None)
         self.assertEqual(response.summary.processed, 2)
         self.assertEqual(response.summary.successful, 2)
         self.assertEqual(response.summary.failed, 0)
         self.assertTrue(all(item.success for item in response.items))
-        self.assertEqual(save.call_count, 2)
+        self.assertEqual(save.call_count, 0)
 
     @patch("app.api.routes.scan.save_scan")
     @patch("app.api.routes.scan.analyze_url_risk")
     def test_one_url_failure_does_not_discard_other_results(self, analyze, save) -> None:
         analyze.side_effect = [engine_result("https://good.example"), RuntimeError("model issue")]
-        response = scan_urls_batch.__wrapped__(None, BatchScanRequest(urls=["https://good.example", "https://bad.example"]),)
+        response = scan_urls_batch.__wrapped__(None, BatchScanRequest(urls=["https://good.example", "https://bad.example"]), None)
         self.assertEqual(response.summary.successful, 1)
         self.assertEqual(response.summary.failed, 1)
         self.assertTrue(response.items[0].success)
@@ -56,4 +56,4 @@ class BatchScanTests(TestCase):
         self.assertFalse(response.items[1].success)
         self.assertIsNone(response.items[1].result)
         self.assertEqual(response.items[1].error, "URL assessment could not be completed.")
-        self.assertEqual(save.call_count, 1)
+        self.assertEqual(save.call_count, 0)

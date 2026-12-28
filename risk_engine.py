@@ -187,6 +187,26 @@ def analyze_url_risk(url: str) -> dict:
             "analysis": analysis,
         }
 
+    if analysis.get("is_reserved_domain"):
+        reason = analysis.get("reserved_domain_reason") or "This is a reserved special-use domain."
+        message = (
+            f"Unverifiable: {reason}. Reserved domains are not assessed as public websites."
+        )
+        return {
+            "url": safe_url,
+            "risk_score": 0,
+            "risk_level": "Unverifiable",
+            "verdict": "Unverifiable",
+            "model_score": None,
+            "heuristic_score": None,
+            "strong_malicious_signals": [],
+            "trusted_domain_safeguard_applied": False,
+            "signals": [message],
+            "positive_signals": [],
+            "negative_signals": [message],
+            "analysis": analysis,
+        }
+
     is_trusted_domain = analysis.get("domain", "").lower() in load_trusted_domains()
     heuristic_score, positive, negative = calculate_heuristic_score(analysis, is_trusted_domain)
     strong_signals = get_strong_malicious_signals(analysis)

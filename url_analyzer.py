@@ -23,6 +23,11 @@ SUSPICIOUS_KEYWORDS = {
 # that every URL using one of these TLDs is malicious.
 SUSPICIOUS_TLDS = {"tk", "ml", "ga", "cf", "gq", "xyz", "top", "click", "work", "zip", "mov"}
 
+# These names are reserved for documentation, testing, invalid-name handling,
+# or local loopback use.  This deliberately relies only on the parsed host;
+# URL analysis must not make DNS or other network requests.
+RESERVED_DOMAIN_SUFFIXES = {"invalid", "test", "example"}
+
 
 def normalize_url(url: Any) -> tuple[str, bool]:
     """Return a trimmed URL and whether a missing scheme was added.
@@ -72,6 +77,22 @@ def _is_local_or_private(host: str, is_ip_address: bool) -> bool:
     return address.is_private or address.is_loopback or address.is_link_local
 
 
+def _reserved_domain_details(host: str) -> tuple[bool, str | None, str | None]:
+    """Describe special-use hostnames that cannot be assessed as public sites."""
+    if host == "localhost" or host.endswith(".localhost"):
+        return True, "localhost", "localhost is reserved for local loopback use"
+
+    for suffix in RESERVED_DOMAIN_SUFFIXES:
+        if host == suffix or host.endswith("." + suffix):
+            return (
+                True,
+                suffix,
+                f".{suffix} is a reserved special-use domain suffix",
+            )
+
+    return False, None, None
+
+
 def _find_suspicious_keywords(text: str) -> list[str]:
     """Find keyword matches as whole-ish URL tokens, without duplicates."""
     words = set(re.findall(r"[a-z]+", text.lower()))
@@ -115,6 +136,7 @@ def analyze_url(url: str) -> dict:
         return result
 
     is_ip_address = _is_ip_address(host)
+    is_reserved_domain, reserved_domain_suffix, reserved_domain_reason = _reserved_domain_details(host)
     domain = _domain_from_host(host, is_ip_address)
     host_labels = host.split(".") if host and not is_ip_address else []
     subdomain_count = max(0, len(host_labels) - 2)
@@ -140,6 +162,9 @@ def analyze_url(url: str) -> dict:
         "port": port,
         "is_ip_address": is_ip_address,
         "is_localhost_or_private_ip": _is_local_or_private(host, is_ip_address),
+        "is_reserved_domain": is_reserved_domain,
+        "reserved_domain_suffix": reserved_domain_suffix,
+        "reserved_domain_reason": reserved_domain_reason,
         "url_length": len(clean_url),
         "domain_length": len(domain),
         "subdomain_count": subdomain_count,

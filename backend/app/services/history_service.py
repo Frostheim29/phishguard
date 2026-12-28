@@ -35,7 +35,9 @@ def save_scan(result: dict[str, Any], user_id: str) -> int:
         "risk_level": result["risk_level"],
         "verdict": result["verdict"],
         "model_score": result.get("model_score"),
-        "heuristic_score": result.get("heuristic_score"),
+        # Keep legacy history columns compatible when an Unverifiable result
+        # intentionally has no heuristic score. The verdict remains explicit.
+        "heuristic_score": result.get("heuristic_score") or 0,
         "analysis_mode": result["analysis_mode"],
         "signals": result.get("signals", []),
         "positive_signals": result.get("positive_signals", []),

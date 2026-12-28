@@ -1,6 +1,6 @@
 import type { BatchScanItem } from './types'
 
-export const MAX_BATCH_URLS = 100
+export const MAX_BATCH_URLS = 25
 
 export function uniqueUrls(values: string[]): string[] {
   const seen = new Set<string>()
