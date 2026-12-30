@@ -1,249 +1,155 @@
 # PhishGuard — Phishing URL Detection Platform
 
-**Detect suspicious URLs using machine learning and heuristic analysis.**
+A full-stack phishing URL assessment platform combining machine learning and heuristic analysis to help users investigate suspicious links.
 
-PhishGuard is a full-stack web application that analyzes URLs, assigns risk scores, explains suspicious signals, and helps users scan individual URLs or batches of URLs through a security-focused dashboard.
-
-**Live Application:** https://phishing-url-detector-l6tu.onrender.com  
-**Backend API:** https://phishguard-api-qxf5.onrender.com  
-**Interactive API Documentation:** https://phishguard-api-qxf5.onrender.com/docs
+<p align="center">
+  <a href="https://phishing-url-detector-l6tu.onrender.com"><strong>🌐 Live Application</strong></a>
+  &nbsp;·&nbsp;
+  <a href="https://phishguard-api-qxf5.onrender.com/docs"><strong>📘 API Documentation</strong></a>
+  &nbsp;·&nbsp;
+  <a href="https://phishguard-api-qxf5.onrender.com/api/health"><strong>🩺 API Health</strong></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/Frostheim29/phishguard"><strong>💻 GitHub Repository</strong></a>
+</p>
 
 ---
 
 ## Overview
 
-Phishing attacks use deceptive URLs and websites to trick users into revealing credentials, financial information, and other sensitive data. PhishGuard evaluates URL structure and machine-learning signals to help users identify potentially dangerous links.
+Phishing websites use deceptive links to trick people into revealing credentials, financial information, and other sensitive data. PhishGuard analyzes URL characteristics and machine-learning signals, then presents an explainable assessment through a security-focused dashboard.
 
-The application combines a React frontend, a FastAPI backend, a machine-learning model, heuristic URL analysis, and SQLite-based scan history.
-
-PhishGuard is a defensive analysis tool. Its results are assessments, not guarantees that a URL is safe or malicious.
+The platform supports individual and batch URL scans, account authentication, user-specific scan history, and analytics. It is a defensive analysis aid—not a guarantee that a website is safe or malicious.
 
 ## Features
 
-### URL Scanner
-- Analyze a URL through the web dashboard.
-- Calculate a risk score from 0 to 100.
-- Display a risk level and verdict.
-- Show machine-learning and heuristic scores.
-- Explain the assessment through security signals and URL analysis details.
+### URL scanning and explainable assessments
+- Analyze individual URLs and receive a risk score, risk level, and verdict.
+- Display model and heuristic scores when applicable.
+- Review positive indicators, caution indicators, strong malicious signals, and URL structure details.
+- Apply a trusted-domain safeguard to limit score inflation from the model alone.
 
-### Machine Learning and Heuristic Analysis
-- Uses the existing trained model and vectorizer.
+### Machine learning and heuristic analysis
+- Uses the project's trained scikit-learn model and vectorizer.
 - Combines model-based scoring with structural URL heuristics.
-- Examines URL characteristics such as HTTPS usage, domain structure, suspicious keywords, unusual ports, encoded characters, and other indicators.
-- Uses trusted-domain information as one legitimacy signal, with safeguards against ML-only score inflation.
+- Examines signals such as HTTPS usage, IP-based hosts, suspicious keywords and TLDs, punycode, and URL structure.
+- Supports heuristic-only fallback when the ML model is unavailable.
 
-### Batch Scanner
-- Submit multiple URLs in a single request.
-- Import URL lists from `.txt` and `.csv` files through the frontend.
-- Review individual scan results and batch summaries.
-- Export scan results to CSV.
-- Handle individual scan failures without necessarily stopping the entire batch.
+### Reserved-domain handling
+- Identifies reserved or special-use names such as `.invalid`, `.test`, `.example`, `localhost`, and subdomains of `.localhost`.
+- Returns a distinct **Unverifiable** classification instead of treating these names as ordinary public websites.
+- Does not apply ML or heuristic risk scoring to these reserved-domain results.
+- Uses local URL analysis; reserved-domain detection does not require DNS lookups.
 
-### Scan History
-- Save completed scan results to a local SQLite database.
-- Retrieve recent scans through the API.
-- Review previous assessments in the dashboard.
+### Batch scanner
+- Scan up to **25 unique URLs** in one batch.
+- Paste URLs or import a `.txt` or `.csv` file.
+- Review successful and failed assessments independently.
+- Search and filter batch results, then export them to CSV.
 
-### Dashboard and Analytics
-- View scan statistics and risk distributions.
-- Review safe, flagged, and high-risk assessment counts.
-- Navigate between the dashboard, URL scanner, batch scanner, scan history, and analytics sections.
+### Authentication and personal scan history
+- Create an account and sign in with email and password.
+- Sign in with Google.
+- Request a password reset and update a password.
+- Store scan history in Supabase, scoped to the authenticated user.
+- Public scans can be performed without signing in; personal history is available to authenticated users.
+
+### Dashboard and analytics
+- Review recent scan activity and assessment statistics.
+- View safe, flagged, and unverifiable classifications separately.
+- Exclude unverifiable results from safe/flagged rates and average risk score.
+- Review risk-level distribution and assessment overview charts.
 
 ### REST API
-- FastAPI-powered endpoints.
-- Interactive Swagger documentation.
-- Health checks that report whether the model is available.
-- Structured JSON responses and request validation.
+- FastAPI backend with interactive Swagger documentation.
+- Health endpoint reports API and model status.
+- JSON request/response validation and rate limiting.
+
+## Live Links
+
+| Resource | Link |
+|---|---|
+| **Live application** | https://phishing-url-detector-l6tu.onrender.com |
+| **GitHub repository** | https://github.com/Frostheim29/phishguard |
+| **Backend API** | https://phishguard-api-qxf5.onrender.com |
+| **Interactive API docs (Swagger)** | https://phishguard-api-qxf5.onrender.com/docs |
+| **API health check** | https://phishguard-api-qxf5.onrender.com/api/health |
 
 ## Tech Stack
 
-| Component | Technologies |
+| Area | Technologies |
 |---|---|
 | Frontend | React, TypeScript, Vite |
-| Styling and UI | Tailwind CSS, Lucide React |
+| UI and icons | CSS, Lucide React |
 | Charts | Recharts |
 | Backend | Python, FastAPI, Uvicorn |
-| Machine Learning | scikit-learn, joblib |
-| Data Analysis | NumPy, SciPy |
-| Database | SQLite |
+| Machine learning | scikit-learn, joblib |
+| Data processing | NumPy, SciPy |
+| Authentication and database | Supabase Auth, Supabase database |
 | Testing | pytest, Node.js test runner |
-| Version Control | Git and GitHub |
-| Deployment | Render Static Site and Web Service |
+| Deployment | Render |
+| Version control | Git, GitHub |
 
-## System Architecture
+## Architecture
 
 ```text
 User
-  |
-  v
+ |
+ v
 React + TypeScript Frontend
-  |
-  | HTTP / JSON
-  v
-FastAPI Backend
-  |
-  +---- URL Risk Engine
-  |       |
-  |       +---- Trained ML Model
-  |       +---- URL Heuristics
-  |       +---- Trusted Domain List
-  |
-  +---- SQLite Scan History
-  |
-  v
-Risk Assessment JSON Response
-  |
-  v
-Dashboard / Results / Analytics
+ |                     |
+ | REST API            +---- Supabase Auth
+ v                           |
+FastAPI Backend              +---- User session
+ |
+ +---- Authentication / access-token verification
+ |
+ +---- URL Risk Engine
+ |       |
+ |       +---- Trained ML model and vectorizer
+ |       +---- URL heuristics
+ |       +---- Trusted-domain safeguard
+ |       +---- Reserved-domain classification
+ |
+ +---- Supabase scan_history (user-scoped records)
+ |
+ v
+Assessment JSON
+ |
+ v
+Dashboard / Batch Results / History / Analytics
 ```
 
-The frontend communicates with the backend through REST API requests. The backend runs the risk analysis, returns the assessment, and saves successful scans to history.
+The frontend sends URL assessments to the FastAPI backend. Supabase Auth manages user sign-in; the backend verifies supplied access tokens before associating scans with a user. Scan-history records are stored in the Supabase `scan_history` table and retrieved for the authenticated user.
 
 ## Risk Assessment
 
-PhishGuard returns a risk score from 0 to 100.
+For classifiable URLs, PhishGuard produces a score from 0 to 100.
 
-| Risk Score | Risk Level |
-|---|---|
+| Risk score | Risk level |
+|---:|---|
 | 0–24 | Low |
 | 25–49 | Medium |
 | 50–74 | High |
 | 75–100 | Critical |
 
-The risk engine combines the model score and heuristic score, with a trusted-domain safeguard where applicable.
+The standard scoring pipeline combines model and heuristic signals. If the model is unavailable, the backend can use heuristic-only analysis.
 
-**Important:** `model_score` is a model-derived signal, not a calibrated real-world probability that a URL is malicious. A low risk score does not guarantee that a URL is safe. Trusted-domain matches are also not a substitute for independent verification.
+Reserved or special-use domains receive the separate **Unverifiable** classification. They are not assigned a meaningful risk score; their displayed score should not be interpreted as a safe result.
 
-The API reports the analysis mode so clients can distinguish combined ML and heuristic analysis from heuristic-only fallback.
-
-## Project Structure
-
-```text
-Phishing-URL-Detector/
-|
-+-- backend/
-|   +-- app/
-|   |   +-- api/
-|   |   |   +-- routes/
-|   |   |       +-- health.py
-|   |   |       +-- scan.py
-|   |   |       +-- history.py
-|   |   +-- core/
-|   |   |   +-- config.py
-|   |   +-- schemas/
-|   |   +-- services/
-|   |   +-- main.py
-|   +-- tests/
-|   +-- requirements.txt
-|
-+-- frontend/
-|   +-- src/
-|   +-- tests/
-|   +-- public/
-|   +-- package.json
-|   +-- vite.config.ts
-|   +-- .env.example
-|
-+-- risk_engine.py
-+-- url_analyzer.py
-+-- phishing_model.pkl
-+-- vectorizer.pkl
-+-- trusted_domains.txt
-+-- app.py
-+-- README.md
-+-- .gitignore
-```
-
-The root-level `app.py` is part of the earlier Streamlit implementation. The deployed full-stack application uses the FastAPI backend and React frontend.
-
-## Getting Started Locally
-
-### Prerequisites
-
-Install the following:
-
-- Python 3.12.10
-- Node.js and npm
-- Git
-
-### 1. Clone the Repository
-
-```bash
-git clone https://github.com/Frostheim29/Phishing-URL-Detector.git
-cd Phishing-URL-Detector
-```
-
-### 2. Set Up the Backend
-
-Create and activate a virtual environment from the repository root:
-
-**Windows PowerShell**
-
-```powershell
-cd backend
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-```
-
-Return to the repository root and start the API:
-
-```powershell
-cd ..
-python -m uvicorn app.main:app --app-dir backend --reload --port 8000
-```
-
-The backend will be available at:
-
-- API health: http://127.0.0.1:8000/api/health
-- API documentation: http://127.0.0.1:8000/docs
-
-Keep the backend terminal running while using the frontend.
-
-### 3. Set Up the Frontend
-
-Open a second terminal from the repository root:
-
-```powershell
-cd frontend
-npm install
-```
-
-Create a local `.env` file inside `frontend/` with:
-
-```dotenv
-VITE_API_BASE_URL=http://127.0.0.1:8000
-```
-
-Start the development server:
-
-```powershell
-npm run dev
-```
-
-Open the local URL displayed by Vite, usually:
-
-http://localhost:5173
-
-The backend CORS configuration must allow the frontend's origin. The default configuration supports local development and the deployed frontend; additional origins can be configured with `PHISHGUARD_ALLOWED_ORIGINS`, using comma-separated origins.
+**Important:** A model score is not a calibrated probability that a URL is malicious. A low risk score does not guarantee safety, and a trusted-domain match does not guarantee that every page on that domain is legitimate.
 
 ## API Endpoints
 
-The API is available at:
-
-https://phishguard-api-qxf5.onrender.com
+Base URL: https://phishguard-api-qxf5.onrender.com
 
 | Method | Endpoint | Description |
 |---|---|---|
 | GET | `/api/health` | Check API and model status |
-| POST | `/api/scan` | Analyze one URL and save the result |
-| POST | `/api/scan/batch` | Analyze multiple URLs |
-| GET | `/api/history?limit=50` | Retrieve recent scan history |
+| POST | `/api/scan` | Assess one URL |
+| POST | `/api/scan/batch` | Assess a batch of up to 25 URLs |
+| GET | `/api/history?limit=50` | Retrieve the authenticated user's recent scan history |
 
-### Example: Scan a URL
-
-**Request**
+### Example scan request
 
 ```http
 POST /api/scan
@@ -256,92 +162,107 @@ Content-Type: application/json
 }
 ```
 
-**Example response structure**
+The response includes fields such as `risk_score`, `risk_level`, `verdict`, `model_score`, `heuristic_score`, `analysis_mode`, security signals, URL analysis details, and scan timestamp. Exact scores depend on the URL and current model/rules.
 
-```json
-{
-  "url": "https://www.google.com",
-  "risk_score": 20,
-  "risk_level": "Low",
-  "verdict": "Likely Safe",
-  "model_score": 99.23,
-  "heuristic_score": 0,
-  "analysis_mode": "ml_and_heuristic",
-  "signals": [],
-  "positive_signals": [],
-  "negative_signals": [],
-  "strong_malicious_signals": [],
-  "analysis": {},
-  "scanned_at": "2026-10-17T13:00:09Z"
-}
+Possible analysis modes include:
+- `ml_and_heuristic`
+- `heuristic_only`
+- `unverifiable`
+
+Open the [interactive Swagger documentation](https://phishguard-api-qxf5.onrender.com/docs) for the complete schemas and try the endpoints.
+
+## Run Locally
+
+### Prerequisites
+- Python 3.12
+- Node.js and npm
+- Git
+- A Supabase project configured for the app's authentication and scan-history table
+
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/Frostheim29/phishguard.git
+cd phishguard
 ```
 
-This illustrates the response structure and a previously observed test result; scores and timestamps can vary by request.
+### 2. Configure environment variables
 
-### Health Check
+Create `frontend/.env` with the following values from your Supabase project:
 
-Open:
+```dotenv
+VITE_API_BASE_URL=http://127.0.0.1:8000
+VITE_SUPABASE_URL=your_supabase_project_url
+VITE_SUPABASE_PUBLISHABLE_KEY=your_supabase_publishable_key
+```
 
-https://phishguard-api-qxf5.onrender.com/api/health
+Configure the backend environment with:
 
-The health endpoint reports whether the model is ready and which analysis mode is active. A healthy API process alone does not guarantee that the machine-learning artifacts loaded successfully, so check the reported model status as well.
+```dotenv
+SUPABASE_URL=your_supabase_project_url
+SUPABASE_SECRET_KEY=your_supabase_secret_key
+```
 
-## Running Tests
+Keep secret keys private. Do not commit either environment file or expose the backend secret key in frontend code. The frontend publishable key is designed for browser use; database access must still be protected by the project's authentication and database security policies.
 
-### Backend Tests
+### 3. Set up and run the backend
 
-From the repository root, with the backend virtual environment installed:
+From the repository root, in PowerShell:
 
 ```powershell
 cd backend
-.\.venv\Scripts\python.exe -m pytest tests -v --basetemp .pytest-run -p no:cacheprovider
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+cd ..
+python -m uvicorn app.main:app --app-dir backend --reload --port 8000
 ```
 
-### Frontend Tests
+Backend local URLs:
+- Health: http://127.0.0.1:8000/api/health
+- API docs: http://127.0.0.1:8000/docs
 
-From the repository root:
+### 4. Set up and run the frontend
+
+Open a second terminal from the repository root:
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+Open the local URL shown by Vite, usually http://localhost:5173.
+
+The backend CORS configuration supports the local frontend and deployed frontend by default. To configure additional browser origins, set `PHISHGUARD_ALLOWED_ORIGINS` to a comma-separated list of origins.
+
+## Tests and Build
+
+From the repository root, with the backend virtual environment set up:
+
+```powershell
+python -m pytest backend\tests -q -p no:cacheprovider --basetemp=".pytest-temp"
+```
+
+Frontend tests and production build:
 
 ```powershell
 cd frontend
 npm test
-```
-
-### Frontend Production Build
-
-```powershell
 npm run build
-```
-
-### Lint
-
-```powershell
-npm run lint
 ```
 
 ## Deployment
 
-PhishGuard is deployed on Render.
+The frontend and backend are deployed as separate Render services from the `main` branch.
 
-### Frontend — Static Site
-
-- Repository: `Frostheim29/Phishing-URL-Detector`
-- Branch: `main`
+### Frontend — Render Static Site
 - Root directory: `frontend`
 - Build command: `npm install && npm run build`
 - Publish directory: `dist`
-- Environment variable:
+- Configure `VITE_API_BASE_URL`, `VITE_SUPABASE_URL`, and `VITE_SUPABASE_PUBLISHABLE_KEY` in the service environment.
 
-```dotenv
-VITE_API_BASE_URL=https://phishguard-api-qxf5.onrender.com
-```
-
-Live URL: https://phishing-url-detector-l6tu.onrender.com
-
-### Backend — Web Service
-
-- Repository: `Frostheim29/Phishing-URL-Detector`
-- Branch: `main`
-- Python version: `3.12.10`
+### Backend — Render Web Service
 - Build command: `pip install -r backend/requirements.txt`
 - Start command:
 
@@ -350,35 +271,20 @@ uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port $PORT
 ```
 
 - Health check path: `/api/health`
-- CORS origins are controlled by `PHISHGUARD_ALLOWED_ORIGINS` or the defaults in the backend configuration.
-
-Live API: https://phishguard-api-qxf5.onrender.com
-
-### Free Hosting Limitations
-
-The application is hosted using Render's free services. Free web services can spin down after inactivity, which can make the first request slower.
-
-The backend uses SQLite for scan history. Render's free web service does not provide a persistent disk, so locally stored scan history may be lost after restarts, redeployments, or other service lifecycle events. The current setup is suitable for a demonstration or portfolio project, not guaranteed durable storage for production use.
+- Configure `SUPABASE_URL` and `SUPABASE_SECRET_KEY` as backend environment variables.
+- Configure `PHISHGUARD_ALLOWED_ORIGINS` if additional frontend origins are required.
 
 ## Limitations and Responsible Use
 
-- URL classification is probabilistic and can produce false positives and false negatives.
-- A trusted-domain match does not guarantee that every URL or page hosted on that domain is safe.
-- Heuristic rules may miss new or sophisticated phishing techniques.
-- Model performance depends on the training data and its coverage of current phishing patterns.
-- The application analyzes URL characteristics; a verdict is not a guarantee of the destination website's actual behavior.
-- Avoid entering sensitive personal information into unfamiliar websites, even when a scanner reports a low risk score.
+- URL classification can produce false positives and false negatives.
+- A trusted-domain match is only one signal and does not guarantee that a URL or page is safe.
+- Heuristic rules may not detect new or sophisticated phishing techniques.
+- Model performance depends on the coverage and quality of its training data.
+- PhishGuard analyzes URL characteristics; it does not guarantee the actual behavior of the destination website.
+- Unverifiable means the domain is reserved or special-use and is not assessed as a public website; it does not mean safe or malicious.
+- Avoid entering sensitive information on unfamiliar websites, even when a scanner reports a low risk score.
 
-Use PhishGuard as an additional security aid alongside browser protections, reputable security tools, and careful verification of links.
-
-## Future Improvements
-
-- Add persistent database storage for scan history.
-- Improve the training dataset with more recent and diverse URL examples.
-- Add more comprehensive model evaluation and monitoring.
-- Expand automated tests and production error monitoring.
-- Improve accessibility and mobile responsiveness.
-- Add additional URL intelligence sources where appropriate.
+Use PhishGuard as an additional security aid alongside browser protections, reputable security tools, and careful link verification.
 
 ## Author
 
@@ -388,4 +294,4 @@ GitHub: [Frostheim29](https://github.com/Frostheim29)
 
 ---
 
-If you find this project useful, consider starring the repository on GitHub.
+If you find this project useful, consider starring the repository.
